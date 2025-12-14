@@ -1,12 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
+import { createClient } from '@/lib/supabase-server';
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    // Get authenticated user
+    const supabase = await createClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    const body = await request.json() as {
+      amount: number;
+      currency?: string;
+      planId?: string;
+      receipt?: string;
+    };
+
     const { amount, currency = 'INR', planId, receipt } = body;
 
-    if (!amount || amount <= 0) {
+    if (!amount || typeof amount !== 'number' || amount <= 0) {
       return NextResponse.json(
         { error: 'Valid amount is required' },
         { status: 400 }

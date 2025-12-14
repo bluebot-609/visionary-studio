@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { checkRateLimit, getClientIP } from '@/lib/rate-limiter';
 
 // Define protected routes that require authentication
 const protectedRoutes = ['/dashboard'];
@@ -12,6 +13,41 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isProtectedRoute = protectedRoutes.some(route => pathname.startsWith(route));
   const isPublicRoute = publicRoutes.includes(pathname);
+  const isApiRoute = pathname.startsWith('/api');
+
+  // Apply rate limiting to all API routes
+  let rateLimitResult: Awaited<ReturnType<typeof checkRateLimit>> | null = null;
+  if (isApiRoute) {
+    const clientIP = getClientIP(request);
+    rateLimitResult = await checkRateLimit(clientIP);
+
+    // If rate limit exceeded, return 429 Too Many Requests
+    if (!rateLimitResult.success) {
+      const headers = new Headers();
+      headers.set('X-RateLimit-Limit', rateLimitResult.limit.toString());
+      headers.set('X-RateLimit-Remaining', rateLimitResult.remaining.toString());
+      headers.set('X-RateLimit-Reset', Math.floor(rateLimitResult.reset / 1000).toString());
+      
+      if (rateLimitResult.retryAfter !== undefined) {
+        headers.set('Retry-After', rateLimitResult.retryAfter.toString());
+      }
+
+      // Log rate limit violation for monitoring
+      console.warn(`Rate limit exceeded for IP: ${clientIP}, Path: ${pathname}`);
+
+      return NextResponse.json(
+        {
+          error: 'Too Many Requests',
+          message: 'Rate limit exceeded. Please try again later.',
+          retryAfter: rateLimitResult.retryAfter,
+        },
+        {
+          status: 429,
+          headers,
+        }
+      );
+    }
+  }
 
   // Create a response object to modify cookies
   let response = NextResponse.next({
@@ -19,6 +55,13 @@ export async function middleware(request: NextRequest) {
       headers: request.headers,
     },
   });
+
+  // Add rate limit headers to API responses
+  if (isApiRoute && rateLimitResult) {
+    response.headers.set('X-RateLimit-Limit', rateLimitResult.limit.toString());
+    response.headers.set('X-RateLimit-Remaining', rateLimitResult.remaining.toString());
+    response.headers.set('X-RateLimit-Reset', Math.floor(rateLimitResult.reset / 1000).toString());
+  }
 
   // Create Supabase client
   const supabase = createServerClient(
@@ -72,12 +115,12 @@ export const config = {
   matcher: [
     /*
      * Match all request paths except for the ones starting with:
-     * - api (API routes)
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
-     * - auth (auth callback routes)
+     * 
+     * Note: API routes are now included for rate limiting
      */
-    '/((?!api|_next/static|_next/image|favicon.ico|auth).*)',
+    '/((?!_next/static|_next/image|favicon.ico).*)',
   ],
 };

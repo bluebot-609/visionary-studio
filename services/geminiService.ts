@@ -54,7 +54,9 @@ For each concept, provide:
 ${isProMode && autoGenerateText ? "14. A suggestion for text overlay (content, font style, and placement)." : ""}
 `;
 
-  const schemaProperties: any = {
+  // Schema properties for Gemini API - dynamically built based on mode
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const schemaProperties: Record<string, any> = {
     title: { type: Type.STRING },
     scene_description: { type: Type.STRING },
     scene_summary: { type: Type.STRING },
@@ -122,9 +124,10 @@ ${isProMode && autoGenerateText ? "14. A suggestion for text overlay (content, f
       throw new Error("The AI failed to generate creative concepts. Please try again.");
     }
     return concepts;
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error calling Gemini API for creative concepts:", error);
-    throw new Error(`Failed to brainstorm creative concepts. ${error.message}`);
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    throw new Error(`Failed to brainstorm creative concepts. ${errorMessage}`);
   }
 };
 
@@ -255,9 +258,12 @@ export const generatePhotoshootImage = async (
       imageUrl,
       usedModel: isProMode ? "Nano Banana Pro" : "Nano Banana",
     };
-  } catch (error: any) {
+  } catch (error) {
     console.error(`${modelName} generation failed:`, error);
-    throw error;
+    if (error instanceof Error) {
+      throw error;
+    }
+    throw new Error(`Image generation failed: ${String(error)}`);
   }
 };
 
