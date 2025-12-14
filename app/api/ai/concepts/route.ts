@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { generateCreativeConcepts } from '../../../../services/geminiService';
+import { createClient } from '@/lib/supabase-server';
 import type { UploadedFile, ShotType } from '../../../../types';
 
 const fileToImageData = (file: UploadedFile) => {
@@ -11,6 +12,17 @@ const fileToImageData = (file: UploadedFile) => {
 
 export async function POST(request: NextRequest) {
   try {
+    // Get authenticated user
+    const supabase = await createClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json() as {
       productImage: UploadedFile;
       theme?: string;

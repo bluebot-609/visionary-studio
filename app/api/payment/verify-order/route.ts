@@ -13,7 +13,13 @@ const PACKAGE_CREDITS: Record<string, number> = {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await request.json() as {
+      orderId: string;
+      paymentId: string;
+      signature: string;
+      packageId?: string;
+    };
+
     const { orderId, paymentId, signature, packageId } = body;
 
     if (!orderId || !paymentId || !signature) {
@@ -68,7 +74,9 @@ export async function POST(request: NextRequest) {
     const packageMatch = packageId?.match(/^credits_(.+?)_(\d+)$/);
     const credits = packageMatch 
       ? parseInt(packageMatch[2], 10)
-      : PACKAGE_CREDITS[packageId] || 120; // Default to smallest package if not found
+      : (packageId && packageId in PACKAGE_CREDITS) 
+        ? PACKAGE_CREDITS[packageId] 
+        : 120; // Default to smallest package if not found
 
     // Add credits to user account
     const result = await addCredits(
@@ -105,7 +113,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-
-
-
-
