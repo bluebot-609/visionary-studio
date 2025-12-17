@@ -1,5 +1,6 @@
 import { GoogleGenAI, Modality, Part, Type } from "@google/genai";
 import type { ImageData, GeneratedContent, CreativeConcept, ShotType } from "../types";
+import { getUserFriendlyError } from "../lib/error-messages";
 
 export const generateCreativeConcepts = async (
   productImage: ImageData,
@@ -10,7 +11,7 @@ export const generateCreativeConcepts = async (
   shotType: ShotType = "product"
 ): Promise<CreativeConcept[]> => {
   if (!process.env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY environment variable not set");
+    throw new Error(getUserFriendlyError("GEMINI_API_KEY environment variable not set"));
   }
 
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
@@ -121,13 +122,13 @@ ${isProMode && autoGenerateText ? "14. A suggestion for text overlay (content, f
 
     const concepts = JSON.parse(response.text || "");
     if (!concepts || !Array.isArray(concepts) || concepts.length === 0) {
-      throw new Error("The AI failed to generate creative concepts. Please try again.");
+      throw new Error(getUserFriendlyError("The AI failed to generate creative concepts. Please try again."));
     }
     return concepts;
   } catch (error) {
     console.error("Error calling Gemini API for creative concepts:", error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    throw new Error(`Failed to brainstorm creative concepts. ${errorMessage}`);
+    throw new Error(getUserFriendlyError(`Failed to brainstorm creative concepts. ${errorMessage}`));
   }
 };
 
@@ -144,7 +145,7 @@ export const generatePhotoshootImage = async (
   shotType: ShotType = "product"
 ): Promise<GeneratedContent> => {
   if (!process.env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY environment variable not set");
+    throw new Error(getUserFriendlyError("GEMINI_API_KEY environment variable not set"));
   }
 
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
@@ -168,14 +169,19 @@ export const generatePhotoshootImage = async (
     });
   }
 
+
   let finalPrompt: string;
   let shotInstruction = "";
 
   if (shotType === "model") {
     shotInstruction =
-      "Feature the product on a professional model. The model should interact with the product naturally (wearing it if it is clothing/accessory, holding it otherwise).";
-    if (modelAppearance) {
-      shotInstruction += ` The model should match this description: "${modelAppearance}".`;
+      "Feature the product on a model. The model should interact with the product naturally (wearing it if it is clothing/accessory, holding it otherwise).";
+    // Integrate model appearance directly into the shot instruction, similar to how scene details are integrated
+    if (modelAppearance && modelAppearance.trim().length > 0) {
+      shotInstruction += ` The model must be: ${modelAppearance.trim()}.`;
+      console.log('[GeminiService] Added model appearance to shotInstruction:', shotInstruction);
+    } else {
+      console.log('[GeminiService] WARNING: shotType is "model" but modelAppearance is empty or missing!');
     }
   } else {
     shotInstruction =
@@ -194,7 +200,7 @@ export const generatePhotoshootImage = async (
 
     if (shotType === "model") {
       finalPrompt +=
-        " If the reference image contains a person, you MUST NOT copy their face or exact appearance. Instead, generate a new, unique model that fits the overall style and theme.";
+        " If the reference image contains a person, you MUST NOT copy their face, age, or exact appearance. Instead, generate a new, unique model that fits the overall style and theme.";
     }
 
     finalPrompt += ` ${shotInstruction}`;
@@ -243,7 +249,7 @@ export const generatePhotoshootImage = async (
       if (response.promptFeedback.safetyRatings) {
         reason += ` Safety ratings: ${JSON.stringify(response.promptFeedback.safetyRatings)}`;
       }
-      throw new Error(reason);
+      throw new Error(getUserFriendlyError(reason));
     }
 
     const imagePart = response.candidates?.[0]?.content?.parts?.find((part) => part.inlineData);
@@ -251,7 +257,7 @@ export const generatePhotoshootImage = async (
 
     if (!imageUrl) {
       const textPart = response.candidates?.[0]?.content?.parts?.find((p) => p.text);
-      throw new Error(`Generation failed. ${textPart ? textPart.text : "No image returned."}`);
+      throw new Error(getUserFriendlyError(`Generation failed. ${textPart ? textPart.text : "No image returned."}`));
     }
 
     return {
@@ -261,9 +267,9 @@ export const generatePhotoshootImage = async (
   } catch (error) {
     console.error(`${modelName} generation failed:`, error);
     if (error instanceof Error) {
-      throw error;
+      throw new Error(getUserFriendlyError(error));
     }
-    throw new Error(`Image generation failed: ${String(error)}`);
+    throw new Error(getUserFriendlyError(`Image generation failed: ${String(error)}`));
   }
 };
 

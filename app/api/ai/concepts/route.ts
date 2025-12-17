@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { generateCreativeConcepts } from '../../../../services/geminiService';
 import { createClient } from '@/lib/supabase-server';
+import { getApiErrorMessage } from '@/lib/error-messages';
 import type { UploadedFile, ShotType } from '../../../../types';
 
 const fileToImageData = (file: UploadedFile) => {
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest) {
 
     if (authError || !user) {
       return NextResponse.json(
-        { error: 'Unauthorized' },
+        { error: getApiErrorMessage('Unauthorized') },
         { status: 401 }
       );
     }
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest) {
 
     if (!body.productImage) {
       return NextResponse.json(
-        { error: 'Product image is required' },
+        { error: getApiErrorMessage('Product image is required') },
         { status: 400 }
       );
     }
@@ -52,8 +53,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ concepts });
   } catch (error) {
     console.error('Error in /api/ai/concepts:', error);
+    const userFriendlyError = getApiErrorMessage(error);
     return NextResponse.json(
-      { error: 'Failed to generate concepts', details: error instanceof Error ? error.message : 'Unknown error' },
+      { error: userFriendlyError },
       { status: 500 }
     );
   }
