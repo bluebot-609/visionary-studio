@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { generatePhotoshootImage } from '../../../../services/geminiService';
 import { createClient } from '@/lib/supabase-server';
 import { hasSufficientCredits, deductCredits } from '@/services/creditService';
+import { getApiErrorMessage } from '@/lib/error-messages';
 import type { UploadedFile, ShotType } from '../../../../types';
 
 const fileToImageData = (file: UploadedFile) => {
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
 
     if (authError || !user) {
       return NextResponse.json(
-        { error: 'Unauthorized' },
+        { error: getApiErrorMessage('Unauthorized') },
         { status: 401 }
       );
     }
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
     if (!hasCredits) {
       return NextResponse.json(
         {
-          error: 'Insufficient credits',
+          error: getApiErrorMessage('Insufficient credits'),
           message: `You need at least ${requiredCredits} credit${requiredCredits === 1 ? '' : 's'} to generate an image at this tier. Please purchase credits.`,
           code: 'INSUFFICIENT_CREDITS'
         },
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest) {
 
     if (!body.productImage) {
       return NextResponse.json(
-        { error: 'Product image is required' },
+        { error: getApiErrorMessage('Product image is required') },
         { status: 400 }
       );
     }
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
     // Prompt is only required if there's no reference image
     if (!body.referenceImage && !body.prompt) {
       return NextResponse.json(
-        { error: 'Prompt is required when no reference image is provided' },
+        { error: getApiErrorMessage('Prompt is required when no reference image is provided') },
         { status: 400 }
       );
     }
@@ -122,8 +123,9 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error('Error in /api/ai/generate:', error);
+    const userFriendlyError = getApiErrorMessage(error);
     return NextResponse.json(
-      { error: 'Failed to generate image', details: error instanceof Error ? error.message : 'Unknown error' },
+      { error: userFriendlyError },
       { status: 500 }
     );
   }

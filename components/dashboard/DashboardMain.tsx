@@ -7,6 +7,8 @@ import type { CreativeConcept, GeneratedContent, ImageData, ShotType } from '../
 import { saveShot } from '../../services/shotLibrary';
 import type { GeneratedImage } from '../../types';
 import { useCredits } from '../../hooks/use-credits';
+import { getApiErrorMessage } from '../../lib/error-messages';
+import { compressImage } from '../../lib/image-compression';
 
 type ViewState = 'input' | 'concepts' | 'generated';
 
@@ -106,8 +108,12 @@ export const DashboardMain: React.FC<DashboardMainProps> = ({ userId, onImageSav
     setCurrentView('generated');
 
     try {
-      const productImageBase64 = await fileToBase64(productImage);
-      const referenceImageBase64 = referenceImage ? await fileToBase64(referenceImage) : null;
+      // Compress images before converting to base64
+      const compressedProductImage = await compressImage(productImage);
+      const compressedReferenceImage = referenceImage ? await compressImage(referenceImage) : null;
+
+      const productImageBase64 = await fileToBase64(compressedProductImage);
+      const referenceImageBase64 = compressedReferenceImage ? await fileToBase64(compressedReferenceImage) : null;
 
       let combinedPrompt = prompt || '';
       if (theme) {
@@ -119,13 +125,13 @@ export const DashboardMain: React.FC<DashboardMainProps> = ({ userId, onImageSav
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           productImage: {
-            name: productImage.name,
-            type: productImage.type,
+            name: compressedProductImage.name,
+            type: compressedProductImage.type,
             base64: productImageBase64,
           },
-          referenceImage: referenceImage ? {
-            name: referenceImage.name,
-            type: referenceImage.type,
+          referenceImage: compressedReferenceImage ? {
+            name: compressedReferenceImage.name,
+            type: compressedReferenceImage.type,
             base64: referenceImageBase64,
           } : undefined,
           prompt: combinedPrompt,
@@ -141,7 +147,8 @@ export const DashboardMain: React.FC<DashboardMainProps> = ({ userId, onImageSav
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || errorData.details || 'Failed to generate image');
+        const errorMessage = errorData.error || errorData.details || 'Failed to generate image';
+        throw new Error(getApiErrorMessage(errorMessage));
       }
 
       const result = await response.json();
@@ -151,7 +158,7 @@ export const DashboardMain: React.FC<DashboardMainProps> = ({ userId, onImageSav
         await refreshCredits();
       }
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : 'An unexpected error occurred.';
+      const message = getApiErrorMessage(e);
       setError(message);
       setCurrentView('input');
     } finally {
@@ -188,15 +195,17 @@ export const DashboardMain: React.FC<DashboardMainProps> = ({ userId, onImageSav
     setCurrentView('concepts');
 
     try {
-      const productImageBase64 = await fileToBase64(productImage);
+      // Compress image before converting to base64
+      const compressedProductImage = await compressImage(productImage);
+      const productImageBase64 = await fileToBase64(compressedProductImage);
 
       const response = await fetch('/api/ai/concepts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           productImage: {
-            name: productImage.name,
-            type: productImage.type,
+            name: compressedProductImage.name,
+            type: compressedProductImage.type,
             base64: productImageBase64,
           },
           theme: theme || undefined,
@@ -209,13 +218,14 @@ export const DashboardMain: React.FC<DashboardMainProps> = ({ userId, onImageSav
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || errorData.details || 'Failed to generate concepts');
+        const errorMessage = errorData.error || errorData.details || 'Failed to generate concepts';
+        throw new Error(getApiErrorMessage(errorMessage));
       }
 
       const data = await response.json();
       setCreativeConcepts(data.concepts);
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : 'An unexpected error occurred.';
+      const message = getApiErrorMessage(e);
       setError(message);
       setCurrentView('input');
     } finally {
@@ -242,7 +252,10 @@ export const DashboardMain: React.FC<DashboardMainProps> = ({ userId, onImageSav
 
     try {
       const fullConceptPrompt = `Title: ${selectedConcept.title}. Scene: ${selectedConcept.scene_description}. Lighting: ${selectedConcept.lighting}. Arrangement: ${selectedConcept.product_arrangement}. Mood: ${selectedConcept.mood}.`;
-      const productImageBase64 = await fileToBase64(productImage);
+      
+      // Compress image before converting to base64
+      const compressedProductImage = await compressImage(productImage);
+      const productImageBase64 = await fileToBase64(compressedProductImage);
 
       // Use text overlay suggestion from concept if autoGenerateText is enabled
       let conceptTextOverlay = overlayText;
@@ -255,11 +268,12 @@ export const DashboardMain: React.FC<DashboardMainProps> = ({ userId, onImageSav
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           productImage: {
-            name: productImage.name,
-            type: productImage.type,
+            name: compressedProductImage.name,
+            type: compressedProductImage.type,
             base64: productImageBase64,
           },
           prompt: fullConceptPrompt,
+          modelAppearance: modelAppearance || undefined,
           aspectRatio,
           isProMode,
           resolution,
@@ -271,7 +285,8 @@ export const DashboardMain: React.FC<DashboardMainProps> = ({ userId, onImageSav
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || errorData.details || 'Failed to generate image');
+        const errorMessage = errorData.error || errorData.details || 'Failed to generate image';
+        throw new Error(getApiErrorMessage(errorMessage));
       }
 
       const result = await response.json();
@@ -281,7 +296,7 @@ export const DashboardMain: React.FC<DashboardMainProps> = ({ userId, onImageSav
         await refreshCredits();
       }
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : 'An unexpected error occurred.';
+      const message = getApiErrorMessage(e);
       setError(message);
       setCurrentView(creativeConcepts ? 'concepts' : 'input');
     } finally {
@@ -390,7 +405,7 @@ export const DashboardMain: React.FC<DashboardMainProps> = ({ userId, onImageSav
       await saveShot(userId, generatedImage);
       onImageSaved?.();
     } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : 'Failed to save to library';
+      const message = getApiErrorMessage(e);
       setError(message);
     }
   }, [generatedContent, userId, onImageSaved]);
